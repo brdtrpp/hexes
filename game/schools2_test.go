@@ -98,7 +98,7 @@ func TestMageHeatAndVentNova(t *testing.T) {
 
 func TestRogueExposeAndCashIn(t *testing.T) {
 	s := classSim(t, "Rogue")
-	cl := s.cloakType()
+	pl := SchoolType(s.Reg, SchoolMage)
 	p := s.P()
 	// Behind the foe: it faces away from you.
 	f := foeAt(s, 0, 1, 1e4)
@@ -108,9 +108,20 @@ func TestRogueExposeAndCashIn(t *testing.T) {
 	if !s.Behind(s.Player, f) || s.Behind(s.Player, front) {
 		t.Skip("couldn't set up a back and a front")
 	}
-	// Cloak hits from the front stack, up to the cap.
+	// With no cloak in your hexes, hits don't mark.
+	s.rogue = false
+	s.Hit(s.Player, front, 1, pl, false)
+	if s.Actors[front].Exposed != 0 {
+		t.Fatal("a hit marked with no cloak carried")
+	}
+	// Carrying one, hits from the front stack, up to the cap. (A cloak
+	// itself never hits: it only hides you.)
+	s.stances()
+	if !s.rogue {
+		t.Fatal("the Rogue example doesn't count as carrying a cloak")
+	}
 	for k := 0; k < 5; k++ {
-		s.Hit(s.Player, front, 1, cl, false)
+		s.Hit(s.Player, front, 1, pl, false)
 	}
 	if s.Actors[front].Exposed != ExposeMax {
 		t.Fatalf("stacks %d, want %d", s.Actors[front].Exposed, ExposeMax)

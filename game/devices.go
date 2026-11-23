@@ -395,6 +395,7 @@ func (s *Sim) Reanimate(id, owner skill.EntityID, value float32) bool {
 	a.U = skill.Unit{ID: id, Team: s.Actors[owner].U.Team, Alive: true, HP: hp, MaxHP: hp,
 		Level: a.U.Level, MarkOwner: skill.NoEntity}
 	a.Minion, a.Owner, a.Life, a.DeadFor = true, owner, 1, 0
+	a.Dummy = DummyNone // a raised dummy fights for you like any body
 	a.Keeps, a.Seq = true, s.nextSeq()
 	a.Free, a.Awake = true, true
 	a.X, a.Y = a.At.Pixel()
@@ -966,6 +967,7 @@ func (s *Sim) stances() {
 	s.Stance = m
 	p.U.Might = 1
 	s.berserk, s.mage = s.Carries(SchoolBerserker), s.Carries(SchoolMage)
+	s.rogue = s.Carries(SchoolRogue) // marks (rogue.go)
 	if s.devStance {
 		s.berserk, s.mage = true, true
 	}

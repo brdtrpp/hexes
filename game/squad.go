@@ -156,6 +156,10 @@ func (s *Sim) enemies(dt float32) {
 		if skill.EntityID(i) == s.Player || !a.U.Alive || a.U.Team == p.U.Team || a.extra() {
 			continue
 		}
+		if a.Dummy != DummyNone {
+			s.dummy(skill.EntityID(i), dt) // an arena dummy (arena.go)
+			continue
+		}
 		a.AtkCD -= dt
 		a.Alert = max(0, a.Alert-dt)
 		a.Flee = max(0, a.Flee-dt)

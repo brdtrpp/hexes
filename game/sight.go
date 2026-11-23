@@ -47,6 +47,9 @@ const (
 
 // LightRadius is how many hexes the player's lamp reaches now.
 func (s *Sim) LightRadius() float32 {
+	if s.Arena {
+		return ArenaLight // the arena is lit wall to wall
+	}
 	r := s.Rig.Light
 	if s.Rig.Locked() {
 		r *= BrownOut

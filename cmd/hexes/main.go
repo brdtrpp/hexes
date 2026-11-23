@@ -139,6 +139,8 @@ type Game struct {
 	menuBtn    pill
 	menu       menuState
 	savedAt    int    // frame of the last save
+	arenaN     int    // the arena's change count last said aloud
+	inArena    bool   // the arena was on last frame
 	hexBtn     button // opens the hex editor
 	ed         editor
 	cd         condEd   // the condition editor, over the hex editor
@@ -404,6 +406,7 @@ func (g *Game) Update() error {
 	}
 	dt := 1.0 / float32(ebiten.TPS())
 	g.sim.Step(dt)
+	g.arenaNews()
 
 	// Camera eases toward the player.
 	x, y := g.sim.P().Pos()
@@ -443,6 +446,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawDrops(screen)
 	g.drawLesson(screen)
 	g.drawBenches(screen)
+	g.drawArena(screen)
 	g.drawPads(screen)
 	g.drawLenses(screen)
 	g.drawSalvage(screen)
@@ -705,7 +709,9 @@ func (g *Game) drawHUD(screen *ebiten.Image) {
 	// a line of their own.
 	depth := fmt.Sprintf("DEPTH %d", sim.Depth)
 	sector := ""
-	if sim.Depth > 1 {
+	if sim.Arena {
+		depth = "ARENA"
+	} else if sim.Depth > 1 {
 		sector = g.sectorHUD()
 		if !narrow || !strings.Contains(sector, ">") {
 			depth += "  " + sector
@@ -720,6 +726,10 @@ func (g *Game) drawHUD(screen *ebiten.Image) {
 	}
 	if sim.Visiting() {
 		g.label(screen, g.small, fmt.Sprintf("visit: stairs take you home to %d", sim.Visit), float64(u(14)), float64(by+u(4)), colDim, false)
+		by += u(18)
+	}
+	if sim.Arena {
+		g.label(screen, g.small, "nothing here counts: stairs take you home", float64(u(14)), float64(by+u(4)), colDim, false)
 		by += u(18)
 	}
 	// The bar leaves the top right to MENU and the chart.
@@ -835,6 +845,11 @@ func (g *Game) drawHUD(screen *ebiten.Image) {
 		g.label(screen, g.big, "SIGNAL LOST", float64(W/2), float64(H/2)-float64(u(30)), colHot, true)
 		d := sim.LastDeath
 		y := float64(H/2) + float64(u(8))
+		if sim.Arena {
+			g.label(screen, g.face, "the arena costs nothing", float64(W/2), y, colText, true)
+			g.label(screen, g.small, "tap, Enter or Space to stand up again", float64(W/2), y+float64(u(24)), colDim, true)
+			return
+		}
 		if sim.Visiting() {
 			g.label(screen, g.face, fmt.Sprintf("back to your own floor, depth %d", d.To), float64(W/2), y, colText, true)
 			g.label(screen, g.small, "a visit costs nothing: tap, Enter or Space to go home", float64(W/2), y+float64(u(24)), colDim, true)

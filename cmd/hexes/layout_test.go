@@ -427,3 +427,34 @@ func TestOpenBoardWindow(t *testing.T) {
 		g.ed.bv = edView{}
 	}
 }
+
+// The menu's rows stay inside the panel, clear of each other and of the
+// text above them, on a phone held either way and on a desktop.
+func TestMenuLayoutFits(t *testing.T) {
+	sim := game.New(1)
+	for _, sc := range []struct {
+		name    string
+		w, h, k float64
+	}{
+		{"phone portrait", 390, 844, 3},
+		{"small phone", 360, 640, 2},
+		{"phone landscape", 844, 390, 3},
+		{"desktop", 1280, 800, 1},
+	} {
+		g := &Game{sim: sim, w: int(sc.w * sc.k), h: int(sc.h * sc.k), k: sc.k}
+		l := g.menuLayout()
+		rows := []rect{l.arena, l.move, l.vmid, l.left}
+		for i, r := range rows {
+			if r.y < l.panel.y || r.y+r.h > l.panel.y+l.panel.h+0.5 {
+				t.Errorf("%s: row %d leaves the panel", sc.name, i)
+			}
+			if i > 0 && rows[i-1].y+rows[i-1].h > r.y {
+				t.Errorf("%s: rows %d and %d overlap", sc.name, i-1, i)
+			}
+		}
+		// Room above for the title and at least a few lines of text.
+		if text := l.arena.y - l.panel.y; text < 110*sc.k {
+			t.Errorf("%s: only %.0f css px above the rows", sc.name, text/sc.k)
+		}
+	}
+}

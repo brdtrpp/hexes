@@ -128,12 +128,14 @@ type menuLayout struct {
 	vdown, vmid, vup rect
 	// move switches walking between follow and the thumb stick.
 	move rect
+	// arena goes into the arena, or out of it.
+	arena rect
 }
 
 func (g *Game) menuLayout() menuLayout {
 	W, H, k := float64(g.w), float64(g.h), g.k
 	pw := math.Min(W-28*k, 440*k)
-	ph := math.Min(H-28*k, 430*k)
+	ph := math.Min(H-28*k, 480*k)
 	px, py := (W-pw)/2, (H-ph)/2
 	gap, bh := 12*k, 50*k
 	bw := (pw - 3*gap) / 2
@@ -142,7 +144,9 @@ func (g *Game) menuLayout() menuLayout {
 	ry := by - gap - rh
 	sq := rh * 1.3
 	my := ry - gap - rh
+	ay := my - gap - rh
 	return menuLayout{
+		arena: rect{px + gap, ay, pw - 2*gap, rh},
 		move:  rect{px + gap, my, pw - 2*gap, rh},
 		panel: rect{px, py, pw, ph},
 		left:  rect{px + gap, by, bw, bh},
@@ -189,6 +193,8 @@ func (g *Game) updateMenu() bool {
 			g.toggleMute()
 		case open && l.move.hit(t[0], t[1]):
 			g.toggleMove()
+		case open && l.arena.hit(t[0], t[1]):
+			g.toggleArena()
 		case l.left.hit(t[0], t[1]) && g.menu == menuOpen:
 			g.menu = menuConfirm
 		case l.left.hit(t[0], t[1]) && g.menu == menuConfirm:
@@ -216,7 +222,7 @@ func (g *Game) drawMenu(screen *ebiten.Image) {
 	g.drawRect(screen, l.panel, color.RGBA{0x14, 0x18, 0x24, 0xff}, color.RGBA{0x3a, 0x42, 0x58, 0xff})
 	cx := l.panel.x + l.panel.w/2
 	ty := l.panel.y + 30*k
-	body := rect{l.panel.x + 8*k, ty + 22*k, l.panel.w - 16*k, l.move.y - ty - 30*k}
+	body := rect{l.panel.x + 8*k, ty + 22*k, l.panel.w - 16*k, l.arena.y - ty - 30*k}
 	if g.menu == menuConfirm {
 		body.h = l.left.y - ty - 30*k
 	}
@@ -242,6 +248,9 @@ func (g *Game) drawMenu(screen *ebiten.Image) {
 	if c := &sim.Cache; c.Active {
 		info += fmt.Sprintf(" Your salvage cache (%d parts) waits on depth %d.", c.N, c.Depth)
 	}
+	if sim.Arena {
+		info = "You're in the arena. The pads on the west wall load a kit for each school; RESET stands every dummy up. The workbench by the door has every part. Nothing here touches your run: the stairs or the button below take you home."
+	}
 	g.wrapLabel(screen, info, body, colDim)
 	g.drawSoundRow(screen, l)
 	move, mc := "MOVE: FOLLOW YOUR FINGER", colDim
@@ -250,6 +259,12 @@ func (g *Game) drawMenu(screen *ebiten.Image) {
 	}
 	g.drawRect(screen, l.move, colPanel, mc)
 	g.label(screen, g.face, move, l.move.x+l.move.w/2, l.move.y+l.move.h/2, mc, true)
+	arena := "ARENA: TRY EVERY SKILL"
+	if sim.Arena {
+		arena = "LEAVE THE ARENA"
+	}
+	g.drawRect(screen, l.arena, fade(colBench, 0.18), colBench)
+	g.label(screen, g.face, arena, l.arena.x+l.arena.w/2, l.arena.y+l.arena.h/2, colText, true)
 	g.drawRect(screen, l.left, colPanel, colHot)
 	g.label(screen, g.face, "START FRESH", l.left.x+l.left.w/2, l.left.y+l.left.h/2, colHot, true)
 	g.drawRect(screen, l.right, fade(colStairs, 0.25), colStairs)
