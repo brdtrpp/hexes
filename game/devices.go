@@ -40,7 +40,9 @@ const (
 	// Drones hunt (see drone).
 	DroneOrbit  = 1.6 // hexes a hunting drone circles its quarry at
 	DroneSpin   = 1.1 // radians a second it goes round
-	DroneLeash  = 8   // hexes from you a drone hunts within
+	DroneLeash  = 5   // hexes from you a drone hunts within
+	DroneFollow = 1.3 // hexes from you an idle drone hovers at
+	DroneEase   = 1.2 // hexes from its spot an idle drone starts to slow
 	DroneGuard  = 1.8 // hexes an exotic drone circles you at
 	DroneThreat = 3   // hexes from you a foe counts as closing in
 	DroneOthers = 2.0 // seconds a foe you hit counts as yours to a rare drone
@@ -622,6 +624,7 @@ func (s *Sim) drone(i int, dt float32) {
 	px, py := p.Pos()
 	spin := float64(s.Time)*DroneSpin + float64(a.Seq)*2.1
 	var tx, ty float64
+	step := DroneSpeed * tileSpan * float64(dt)
 	switch {
 	case a.Rule >= 2:
 		r := DroneGuard * tileSpan
@@ -631,10 +634,16 @@ func (s *Sim) drone(i int, dt float32) {
 		r := DroneOrbit * tileSpan
 		tx, ty = qx+math.Cos(spin)*r, qy+math.Sin(spin)*r
 	default:
-		// Nothing to hunt: back to your shoulder.
-		tx, ty = px-p.FaceY*1.1-p.FaceX*0.5, py+p.FaceX*1.1-p.FaceY*0.5
+		// Nothing to hunt: it keeps with you, hovering at a spot of its
+		// own round you. The spot only drifts with time, never with which
+		// way you steer, and the drone eases in as it nears it, so it
+		// trails you as you go.
+		ang := float64(a.Seq)*2.1 + 0.35*math.Sin(float64(s.Time)*0.8+float64(a.Seq))
+		r := DroneFollow * tileSpan
+		tx, ty = px+math.Cos(ang)*r, py+math.Sin(ang)*r
+		step *= min(1, math.Hypot(tx-a.X, ty-a.Y)/(DroneEase*tileSpan))
 	}
-	s.slide(a, tx, ty, DroneSpeed*tileSpan*float64(dt), false)
+	s.slide(a, tx, ty, step, false)
 	if a.Prey != skill.NoEntity {
 		a.FaceX, a.FaceY = s.unitTo(a, &s.Actors[a.Prey])
 	}

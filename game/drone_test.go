@@ -140,3 +140,71 @@ func TestOldDronePartsGetGuns(t *testing.T) {
 		t.Fatal("a drone's gun changed on a second load")
 	}
 }
+
+// An idle drone keeps with you at a spot of its own: where it ends up
+// beside you doesn't hang on which way you steered, and it trails you
+// while you move.
+func TestIdleDroneKeepsWithYouNotYourStick(t *testing.T) {
+	off := func(dir float64) (float64, float64, float64) {
+		s := classSim(t, "Engineer")
+		a := launch(t, s, 0, 9)
+		step(s, 0.5)
+		s.Input.MoveX = dir
+		far := 0.0
+		for k := 0; k < 36; k++ {
+			s.Step(1.0 / 60)
+			far = max(far, s.distF(a, s.P()))
+		}
+		s.Input.MoveX = 0
+		step(s, 1.5)
+		ax, ay := a.Pos()
+		px, py := s.P().Pos()
+		return (ax - px) / tileSpan, (ay - py) / tileSpan, far
+	}
+	rx, ry, farR := off(1)
+	lx, ly, farL := off(-1)
+	if d := (rx-lx)*(rx-lx) + (ry-ly)*(ry-ly); d > 0.3*0.3 {
+		t.Fatalf("drone settles at (%.2f, %.2f) after you go right but (%.2f, %.2f) after you go left", rx, ry, lx, ly)
+	}
+	if r := rx*rx + ry*ry; r > (DroneFollow+0.3)*(DroneFollow+0.3) {
+		t.Fatalf("idle drone settles %.1f hexes out, want about %g", r, DroneFollow)
+	}
+	if far := max(farR, farL); far > DroneFollow+1.5 {
+		t.Fatalf("drone fell %.1f hexes behind while you moved", far)
+	}
+}
+
+// A drone hunting a foe comes back to you once you walk off and leave
+// the foe out of reach.
+func TestDroneComesBackWhenYouWalkOff(t *testing.T) {
+	s := classSim(t, "Engineer")
+	f := foeAt(s, 0, 3, 1e5)
+	s.refreshSight()
+	a := launch(t, s, 0, 9)
+	step(s, 0.5)
+	if a.Prey != f {
+		t.Fatalf("drone hunts %d, want %d", a.Prey, f)
+	}
+	// Step you well away from the foe.
+	var to skill.Coord
+	found := false
+	for i := 0; i < s.Floor.W*s.Floor.H && !found; i++ {
+		c := s.Floor.CoordOf(i)
+		if s.Floor.At(c).Walkable() && !s.occupied(c) && skill.Dist(c, s.Actors[f].At) > DroneLeash+2 {
+			to, found = c, true
+		}
+	}
+	if !found {
+		t.Skip("no tile far enough away on this floor")
+	}
+	s.occ[s.Floor.Index(s.P().At)] = skill.NoEntity
+	s.P().placeFree(to)
+	s.Actors[f].Awake = false
+	step(s, 2)
+	if a.Prey == f {
+		t.Fatal("drone still hunts a foe you left behind")
+	}
+	if d := s.distF(a, s.P()); d > DroneFollow+0.6 {
+		t.Fatalf("drone %.1f hexes from you, want it back with you", d)
+	}
+}
