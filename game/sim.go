@@ -101,6 +101,24 @@ type Actor struct {
 	Post, Walk skill.Coord
 	Leg        uint8
 	Idle       float32
+
+	// Elites (elite.go). Affix is an elite's affixes and Weak the weak
+	// copy a packmate of one carries. Insul is the type an Insulated foe
+	// shrugs off and WardMax a Warded one's full ward. Twin is a Tethered
+	// elite's twin (only read while Affix holds Tethered) and Revive the
+	// seconds till a twin killed alone gets up. Brood marks a skitter a
+	// Splitter broke into, which drops nothing. EatCD is a Scavenger's
+	// beat between meals. Jammed marks a device a Jammer has gone dark.
+	// ArenaFoe marks a foe the arena's elite pads stood up.
+	Affix, Weak Affix
+	Insul       skill.TypeID
+	WardMax     float32
+	Twin        skill.EntityID
+	Revive      float32
+	Brood       bool
+	EatCD       float32
+	Jammed      bool
+	ArenaFoe    bool
 }
 
 // Arrived reports whether the actor has finished its current step.
@@ -291,6 +309,10 @@ type Sim struct {
 	arenaTest  bool
 	arenaPosts []arenaPost
 	arenaOn    int
+	// ArenaElite is the affixes the elite pads stood up last; arenaNext
+	// is the affix the ELITE pad stands up next (elite.go).
+	ArenaElite Affix
+	arenaNext  int
 	// Mine is the player's own build while an example is loaded (see
 	// examples.go); Example names the example.
 	Mine     *MyBuild
@@ -349,8 +371,10 @@ type Sim struct {
 	// Pads are the floor's repair pads (repair.go).
 	Pads []Pad
 
-	// Squads and the gunners' shots in the air (squad.go).
+	// Squads and the gunners' shots in the air (squad.go). broods are
+	// skitters waiting to break out of a Splitter (elite.go).
 	squads [MaxSquads]squad
+	broods []brood
 	Shots  [MaxShots]Shot
 	NShots int
 
@@ -533,17 +557,27 @@ func (s *Sim) enterFloor(f *dungeon.Floor, depth int, hpFrac float32) {
 	s.Actors[s.Player].FaceX = 1
 	s.safe = f.Start
 	s.placePads()
+	s.broods = s.broods[:0]
+	first := len(s.Actors)
 	for _, sp := range f.Spawns {
 		st := enemyTable[KindGrunt+Kind(sp.Kind)]
 		id := s.spawn(KindGrunt+Kind(sp.Kind), 1, sp.At, sp.Level, st.hp*scale(sp.Level))
 		s.Actors[id].Facing = uint8(hash(uint64(id)+f.Seed) % 6)
 		s.Actors[id].Squad = uint8(sp.Room%(MaxSquads-1) + 1)
 	}
+	s.eliteFloor(f, first)
 	s.formSquads()
-	// Room for devices without allocating mid-floor (devices.go).
+	s.packCopies()
+	// Room for devices without allocating mid-floor (devices.go), and
+	// for what Splitters break into.
 	room := MaxExtra
+	for i := range s.Actors {
+		if s.Actors[i].share(Splitter) > 0 {
+			room += SplitInto
+		}
+	}
 	if s.Arena {
-		room += ArenaRoom // dummies standing again
+		room += ArenaRoom + EliteRoom // dummies standing again, the elite pads' foes
 	}
 	if cap(s.Actors)-len(s.Actors) < room {
 		grown := make([]Actor, len(s.Actors), len(s.Actors)+room)
@@ -641,6 +675,7 @@ func (s *Sim) Step(dt float32) {
 	}
 
 	s.stances()
+	s.elites(dt)
 	s.Disp.Update(dt)
 	s.playerInput(dt)
 	s.enemies(dt)
@@ -651,6 +686,9 @@ func (s *Sim) Step(dt float32) {
 	s.pickup(dt)
 	s.repair(dt)
 	s.refreshSight()
+	if len(s.broods) > 0 {
+		s.hatch()
+	}
 
 	p := s.P()
 	if !p.U.Alive {
@@ -738,6 +776,7 @@ func (s *Sim) startMove(id skill.EntityID, dir uint8, speed float32, _ bool) boo
 	if a.U.SlowLeft > 0 {
 		speed *= 1 - a.U.SlowFrac
 	}
+	speed *= a.pace()
 	s.occ[s.Floor.Index(a.At)] = skill.NoEntity
 	s.occ[s.Floor.Index(to)] = id
 	a.From, a.At = a.At, to
@@ -901,17 +940,27 @@ func (s *Sim) died(id skill.EntityID) {
 		a.Used = true
 		return
 	}
-	if id != s.Player {
-		if !s.Arena { // a dummy is no kill and drops nothing
-			s.Kills++
+	if id != s.Player && !s.held(id) { // a Tethered twin's death waits (elite.go)
+		s.payOut(id)
+	}
+}
+
+// payOut pays out a foe's death: the kill, its drop, its wreck, the
+// Rogue's refund, the Necromancer's rise and a Splitter's skitters.
+func (s *Sim) payOut(id skill.EntityID) {
+	a := &s.Actors[id]
+	if !s.Arena { // a dummy is no kill and drops nothing
+		s.Kills++
+		if !a.Brood { // a Splitter's skitters are no prize
 			s.earnKill(id)
 			s.dropLoot(id)
 		}
-		s.wrecked(id)
-		s.exposedDied(a)
-		if !a.Fell && a.LastHit == s.necroType() {
-			s.rise(id) // the Necromancer's dead get up (army.go)
-		}
+	}
+	s.wrecked(id)
+	s.exposedDied(a)
+	s.split(id)
+	if !a.Fell && a.LastHit == s.necroType() {
+		s.rise(id) // the Necromancer's dead get up (army.go)
 	}
 }
 

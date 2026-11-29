@@ -53,7 +53,7 @@ const (
 func (s *Sim) wreck(i int) bool {
 	a := &s.Actors[i]
 	return !a.U.Alive && a.DeadFor > 0 && a.DeadFor < WreckLife && !a.Fell && !a.Used &&
-		!a.Minion && a.Kind != KindPlayer && a.Kind != KindDevice
+		!a.Minion && a.Kind != KindPlayer && a.Kind != KindDevice && a.Revive == 0
 }
 
 // ally reports whether actor i fights beside caster: the caster, its
@@ -376,8 +376,8 @@ func (s *Sim) Wrecks(id skill.EntityID, n int, take bool) bool {
 // skill.ReanimateBase raises a body at MinionHull of the hull it had
 // alive, more or less in step.
 func (s *Sim) Reanimate(id, owner skill.EntityID, value float32) bool {
-	if id < 0 || int(id) >= len(s.Actors) || !s.wreck(int(id)) {
-		return false
+	if id < 0 || int(id) >= len(s.Actors) || !s.wreck(int(id)) || s.scavenged(s.Actors[id].At) {
+		return false // a Scavenger near it keeps it down (elite.go)
 	}
 	// Past the cap, the oldest minion falls first.
 	n, oldest, oldSeq := 0, -1, uint32(math.MaxUint32)
@@ -398,6 +398,8 @@ func (s *Sim) Reanimate(id, owner skill.EntityID, value float32) bool {
 		Level: a.U.Level, MarkOwner: skill.NoEntity}
 	a.Minion, a.Owner, a.Life, a.DeadFor = true, owner, 1, 0
 	a.Dummy = DummyNone // a raised dummy fights for you like any body
+	// and an elite's body comes back plain (elite.go)
+	a.Affix, a.Weak, a.WardMax, a.Brood, a.ArenaFoe = 0, 0, 0, false, false
 	a.Keeps, a.Seq = true, s.nextSeq()
 	a.Free, a.Awake = true, true
 	a.X, a.Y = a.At.Pixel()
@@ -547,6 +549,9 @@ func (s *Sim) extras(dt float32) {
 		if a.Minion {
 			s.minion(i, dt)
 			continue
+		}
+		if a.Jammed = s.jammed(a.At, a.U.Team); a.Jammed {
+			continue // a Jammer has it dark (elite.go)
 		}
 		s.device(i, dt)
 	}

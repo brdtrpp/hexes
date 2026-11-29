@@ -66,7 +66,28 @@ type Unit struct {
 	// its damage lands at AmbushMult.
 	Might  float32
 	Ambush bool
+
+	// What elite affixes put on a foe (game/elite.go), for the hit
+	// maths. Cover is the share of each hit that lands (zero is all of
+	// it). Ignore is a damage type it shrugs off and IgnoreFrac how much
+	// of it (zero: none). Ward is a shield only damage over time wears
+	// down: while it holds, a direct hit lands at WardPass and leaves the
+	// ward be. Watchful is set when it can't be caught off guard: a hit
+	// out of stealth lands on it at no bonus.
+	Cover      float32
+	Ignore     TypeID
+	IgnoreFrac float32
+	Ward       float32
+	Watchful   bool
 }
+
+// Ward tuning: a direct hit gets WardPass of itself through a ward, and a
+// damage-over-time tick wears WardWear times itself off the ward before
+// any of it reaches the hull.
+const (
+	WardPass = 0.25
+	WardWear = 2
+)
 
 // Mend restores share of max hull, divided by 1 + mend strain, then adds
 // 1 strain. It returns the hull restored. Dead units can't be mended.
@@ -208,25 +229,40 @@ func (r *Rules) HitCap(attacker, defender int, maxHP float32) float32 {
 // dealt and whether the cap cut it. Terrain hits skip resistance, the cap
 // and adaptation: pits and walls are the real one-shot.
 func (r *Rules) Resolve(u *Unit, raw float32, t TypeID, attacker int, terrain bool) (dealt float32, capped bool) {
-	return r.resolve(u, raw, t, attacker, terrain, 1)
+	return r.resolve(u, raw, t, attacker, terrain, false, 1)
 }
 
 // ResolveTick is Resolve for one damage-over-time tick.
 func (r *Rules) ResolveTick(u *Unit, raw float32, t TypeID, attacker int) (float32, bool) {
-	return r.resolve(u, raw, t, attacker, false, r.DotAdapt)
+	return r.resolve(u, raw, t, attacker, false, true, r.DotAdapt)
 }
 
-func (r *Rules) resolve(u *Unit, raw float32, t TypeID, attacker int, terrain bool, adaptW float32) (dealt float32, capped bool) {
+func (r *Rules) resolve(u *Unit, raw float32, t TypeID, attacker int, terrain, tick bool, adaptW float32) (dealt float32, capped bool) {
 	if !u.Alive || raw <= 0 {
 		return 0, false
 	}
 	dealt = raw
 	if !terrain {
+		if u.IgnoreFrac > 0 && t == u.Ignore {
+			dealt *= 1 - u.IgnoreFrac
+		}
+		if u.Cover > 0 {
+			dealt *= u.Cover
+		}
 		dealt *= 1 - u.Resist[t]
 		if lim := r.HitCap(attacker, u.Level, u.MaxHP); dealt > lim {
 			dealt, capped = lim, true
 		}
 		r.adapt(u, t, adaptW)
+		if u.Ward > 0 {
+			if tick {
+				worn := min(u.Ward, dealt*WardWear)
+				u.Ward -= worn
+				dealt -= worn / WardWear
+			} else {
+				dealt *= WardPass
+			}
+		}
 		dealt = u.Soak(dealt) // shields soak hits, not walls and pits
 	}
 	if dealt > u.HP {

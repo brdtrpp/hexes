@@ -22,7 +22,7 @@ type Params struct {
 	HazardSize  int
 	Enemies     int
 	EnemyLevel  int     // base level of enemies; also the expected player level
-	EliteChance float64 // chance an enemy is two levels above base
+	EliteChance float64 // chance an enemy is an elite, EliteLevels above base
 	SafeRadius  int     // no enemy spawns this close to the start
 
 	// Shape of the floor; ParamsFor gives the caverns values and Tune
@@ -43,6 +43,10 @@ const (
 	MaxW, MaxH   = 100, 74
 	MaxRooms     = 56
 	MaxEnemies   = 100
+	// EliteLevels is how far above the floor an elite stands: one level,
+	// since its affixes are what make it hard (the design keeps raw
+	// numbers from being the answer).
+	EliteLevels = 1
 )
 
 // ParamsFor returns the tuning for a depth (1 is the first floor). The
@@ -430,11 +434,11 @@ func (g *Generator) spawn(f *Floor, rng *rng, p Params, exitRoom int) {
 		case f.Depth >= 3 && roll < 0.55:
 			kind = Gunner
 		}
-		lvl := p.EnemyLevel
-		if rng.float() < p.EliteChance {
-			lvl += 2
+		lvl, elite := p.EnemyLevel, rng.float() < p.EliteChance
+		if elite {
+			lvl += EliteLevels
 		}
-		f.Spawns = append(f.Spawns, Spawn{At: at, Kind: kind, Level: lvl, Room: ri})
+		f.Spawns = append(f.Spawns, Spawn{At: at, Kind: kind, Level: lvl, Room: ri, Elite: elite})
 	}
 }
 

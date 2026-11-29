@@ -100,6 +100,9 @@ type Spawn struct {
 	At    skill.Coord
 	Kind  EnemyKind
 	Level int
+	// Elite marks an elite: EliteLevels above the floor, with affixes the
+	// game rolls for it (game/elite.go).
+	Elite bool
 	Room  int
 }
 

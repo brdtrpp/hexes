@@ -143,10 +143,11 @@ type Game struct {
 	inArena    bool   // the arena was on last frame
 	hexBtn     button // opens the hex editor
 	ed         editor
-	cd         condEd   // the condition editor, over the hex editor
-	tm         testMenu // the test menu of example builds, over the hex editor
-	touched    bool     // a touch has happened: show touch hints, not keys
-	mapBig     bool     // the chart is enlarged over the field (minimap.go)
+	cd         condEd     // the condition editor, over the hex editor
+	tm         testMenu   // the test menu of example builds, over the hex editor
+	touched    bool       // a touch has happened: show touch hints, not keys
+	mapBig     bool       // the chart is enlarged over the field (minimap.go)
+	plates     []plateBox // elite name plates drawn last frame (elites.go)
 	// stickMode moves with a thumb joystick on the left half of the
 	// screen instead of walking toward the finger.
 	stickMode bool
@@ -307,7 +308,7 @@ func (g *Game) Update() error {
 		}
 	}
 	onButton := func(x, y float64) bool {
-		return g.castButton(x, y) > 0 || g.ventHit(x, y) || g.menuBtn.hit(x, y) || g.hexHit(x, y) || g.mapHit(x, y)
+		return g.castButton(x, y) > 0 || g.ventHit(x, y) || g.menuBtn.hit(x, y) || g.hexHit(x, y) || g.mapHit(x, y) || g.plateHit(x, y) >= 0
 	}
 	press := func(id int, x, y float64) {
 		if g.mapBig {
@@ -331,6 +332,9 @@ func (g *Game) Update() error {
 		case g.mapHit(x, y):
 			g.mapBig = true
 			g.click(true)
+		case g.plateHit(x, y) >= 0:
+			g.click(true)
+			g.openSheet(g.sim.EliteSheet(g.plateHit(x, y)))
 		default:
 			in.Restart = true
 			if g.stickMode && !g.stick.On && x < float64(g.w)/2 {

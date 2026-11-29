@@ -425,22 +425,26 @@ func (e *Evaluator) exec(steps []Step, w World, ctx *Ctx, res *Result) {
 				v *= ctx.Scale
 			}
 			c := w.Unit(ctx.Caster)
+			amb := false
 			if c != nil {
 				if c.Might > 0 {
 					v *= c.Might
 				}
 				if c.Ambush || c.Stealth > 0 {
 					v *= AmbushMult
+					amb = true
 				}
 			}
 			for i := 0; i < int(e.n[s.Src]); i++ {
 				before := res.Damage
 				id := e.regs[s.Src][i]
 				hit := v
-				if s.Bonus > 0 {
-					if u := w.Unit(id); u != nil && u.MarkLeft > 0 {
-						hit *= s.Bonus
-					}
+				u := w.Unit(id)
+				if s.Bonus > 0 && u != nil && u.MarkLeft > 0 {
+					hit *= s.Bonus
+				}
+				if amb && u != nil && u.Watchful {
+					hit /= AmbushMult // it saw you coming
 				}
 				e.damage(w, ctx, id, hit, s.Type, res)
 				if r := ctx.Rig; s.Flag&FlagLeech != 0 && r != nil {

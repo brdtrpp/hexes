@@ -164,9 +164,9 @@ func (s *Sim) dropLoot(id skill.EntityID) {
 	if rar == skill.Exotic && !allow.Quirks {
 		rar = skill.Rare
 	}
-	open := s.OpenSchools()
+	open, key := s.keyed(&r, a, s.OpenSchools()) // an elite's drop leans to its answers (elite.go)
 	t := s.Stash.table
-	p := s.schoolRoll(&r, open, s.leaning(&r, t, rar, open, func() skill.Part { return t.RollTaught(&r, rar) }), nil)
+	p := s.schoolRoll(&r, open, s.leaning(&r, t, rar, open, func() skill.Part { return t.RollTaught(&r, rar) }), key)
 	at, ok := s.dropSpot(a.At)
 	if !ok {
 		return

@@ -92,6 +92,9 @@ func (s *Sim) leaderScore(i int) float32 {
 	if a.Kind == KindGunner || a.Kind == KindSkitter {
 		sc -= 1e3 // they don't lead from the front
 	}
+	if a.Elite() {
+		sc += 2e4 // an elite leads its pack (elite.go)
+	}
 	return sc
 }
 
@@ -130,6 +133,7 @@ func (s *Sim) wake(id skill.EntityID, spotted bool) {
 	if !spotted {
 		return
 	}
+	s.called(id) // a Commander wakes the whole room (elite.go)
 	k := float32(0)
 	for i := range s.Actors {
 		b := &s.Actors[i]
@@ -160,7 +164,7 @@ func (s *Sim) enemies(dt float32) {
 			s.dummy(skill.EntityID(i), dt) // an arena dummy (arena.go)
 			continue
 		}
-		a.AtkCD -= dt
+		a.AtkCD -= dt * a.pace()
 		a.Alert = max(0, a.Alert-dt)
 		a.Flee = max(0, a.Flee-dt)
 		if a.U.StunLeft > 0 {
@@ -179,8 +183,9 @@ func (s *Sim) enemies(dt float32) {
 			a.WakeIn -= dt
 			continue
 		}
-		// Unseen, you're lost to them: they hold where they are.
-		if p.U.Stealth > 0 && a.U.TauntLeft == 0 {
+		// Unseen, you're lost to them: they hold where they are. A
+		// Sentinel sees through the cloak (elite.go).
+		if p.U.Stealth > 0 && a.U.TauntLeft == 0 && a.Affix&Sentinel == 0 {
 			a.Aim = 0
 			continue
 		}

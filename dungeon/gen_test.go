@@ -91,7 +91,7 @@ func check(t *testing.T, f *Floor) {
 			t.Fatalf("%s: two spawns on %v", where(), s.At)
 		}
 		seen[s.At] = true
-		if s.Level != p.EnemyLevel && s.Level != p.EnemyLevel+2 {
+		if s.Level != p.EnemyLevel && s.Level != p.EnemyLevel+EliteLevels || s.Elite != (s.Level > p.EnemyLevel) {
 			t.Fatalf("%s: spawn level %d", where(), s.Level)
 		}
 	}

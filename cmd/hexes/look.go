@@ -710,7 +710,6 @@ func (g *Game) drawBody(screen *ebiten.Image, i int) {
 func (g *Game) drawActorOverlays(screen *ebiten.Image) {
 	sim := g.sim
 	s := g.size
-	t := float64(g.frame) / 60
 	for i := range sim.Actors {
 		a := &sim.Actors[i]
 		if !a.U.Alive {
@@ -729,11 +728,7 @@ func (g *Game) drawActorOverlays(screen *ebiten.Image) {
 		if a.Extra() { // your devices and minions carry no bars or tells
 			continue
 		}
-		// Elites (above the floor's level) get a turning dashed ring.
-		if a.U.Level > sim.Depth {
-			g.ringPath(l.gx, l.gy, R*1.3, fx.RingStyle{Sides: 40, Dash: 0.6, Spin: 0.4}, t, 0, 0, 2*math.Pi, true)
-			g.strokePath(screen, colText, 0.7*alpha, g.u(1.6))
-		}
+		g.drawEliteMarks(screen, a, i, &l) // elites.go
 		g.drawTell(screen, a, &l)
 		// Health bar with a trailing chunk for the last hit.
 		frac := a.U.HP / a.U.MaxHP
@@ -763,6 +758,8 @@ func (g *Game) drawActorOverlays(screen *ebiten.Image) {
 			g.drawExposed(screen, a, l.tx, l.ty-R*viewCos*p*p-float64(g.u(16)), p, alpha)
 		}
 	}
+	g.drawRevives(screen)
+	g.drawPlates(screen)
 }
 
 // drawExposed puts a Rogue's marks over a foe: one diamond per stack,

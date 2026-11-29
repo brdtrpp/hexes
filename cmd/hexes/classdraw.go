@@ -191,6 +191,9 @@ func (g *Game) drawDevice(screen *ebiten.Image, a *game.Actor, l actorLook) {
 	if a.Life < 2 && math.Sin(t*20) < 0 { // about to go: it blinks
 		fa *= 0.55
 	}
+	if a.Jammed { // an elite Jammer is near: it sits dark
+		fa *= 0.35
+	}
 	c := ruleCol(a.Rule)
 	p := l.p
 	sq := viewCos * p * p

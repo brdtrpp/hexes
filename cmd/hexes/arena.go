@@ -51,8 +51,14 @@ func (g *Game) arenaNews() {
 		return
 	}
 	g.arenaN = sim.ArenaN
+	under := -99
+	if i := sim.ArenaPadAt(sim.P().At); i >= 0 {
+		under = sim.ArenaPads[i].Kit
+	}
 	switch k := sim.ArenaKit; {
-	case sim.ArenaPadAt(sim.P().At) >= 0 && sim.ArenaPads[sim.ArenaPadAt(sim.P().At)].Kit == game.PadReset:
+	case (under == game.PadElite || under == game.PadMix) && sim.ArenaElite != 0:
+		g.showHint(sim.ArenaElite.Names() + " brute up in the pen with its pack. Tap its name for what beats it.")
+	case under == game.PadReset:
 		g.showHint("Reset: every dummy up, your rig cool, your hull full.")
 	case k == game.PadMine:
 		g.showHint("Your own build is back in.")
@@ -86,6 +92,8 @@ func (g *Game) drawArena(screen *ebiten.Image) {
 			c = colStairs
 		case p.Kit == game.PadMine:
 			c = colPlayer
+		case p.Kit == game.PadElite || p.Kit == game.PadMix:
+			c = colPlate
 		case p.Kit >= 0 && p.Kit < int(game.NumSchools):
 			c = typeColor(game.SchoolType(sim.Reg, game.School(p.Kit)))
 		}

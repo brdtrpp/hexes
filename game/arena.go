@@ -129,6 +129,8 @@ func arenaPadsAt() []ArenaPad {
 		pads = append(pads, ArenaPad{At: oc(2, 6+2*k), Kit: k, Name: kit.Short})
 	}
 	pads = append(pads, ArenaPad{At: oc(5, 20), Kit: PadReset, Name: "RESET"})
+	pads = append(pads, ArenaPad{At: oc(10, 20), Kit: PadElite, Name: "ELITE"},
+		ArenaPad{At: oc(14, 20), Kit: PadMix, Name: "MIX"})
 	return pads
 }
 
@@ -227,7 +229,7 @@ func (s *Sim) standDummy(i int) bool {
 // long past being a wreck, that no post still counts as its own.
 func (s *Sim) spareBody(k int) bool {
 	a := &s.Actors[k]
-	if a.U.Alive || a.Minion || a.Kind == KindPlayer || a.Kind == KindDevice || skill.EntityID(k) == s.Player {
+	if a.U.Alive || a.Minion || a.Kind == KindPlayer || a.Kind == KindDevice || skill.EntityID(k) == s.Player || a.Revive > 0 {
 		return false
 	}
 	if a.DeadFor < WreckLife && !a.Used && !a.Fell {
@@ -280,6 +282,9 @@ func (s *Sim) useArenaPad(kit int) {
 	switch {
 	case kit == PadReset:
 		s.ResetArena()
+		return
+	case kit == PadElite || kit == PadMix:
+		s.arenaElite(kit == PadMix) // elite.go
 		return
 	case kit == PadMine:
 		if s.arenaOwn == nil {
@@ -344,8 +349,10 @@ func (s *Sim) ResetArena() {
 	if !s.Arena {
 		return
 	}
+	s.clearArenaElites()
 	for i := range s.Actors {
 		a := &s.Actors[i]
+		a.Revive = 0
 		if skill.EntityID(i) == s.Player || !a.U.Alive {
 			continue
 		}

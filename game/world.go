@@ -166,6 +166,9 @@ func (s *Sim) Push(id, from skill.EntityID, hexes int) skill.Terrain {
 	}
 	a := &s.Actors[id]
 	f := &s.Actors[from]
+	if hexes = anchored(a, hexes); hexes <= 0 {
+		return skill.TerrainFloor // an Anchored foe doesn't budge (elite.go)
+	}
 	if from == s.Player && a.HeldAt > 0 && a.HeldAt == s.Time && !s.bursting {
 		return skill.TerrainFloor // a Warden's kinetic hit just pulled it in
 	}
@@ -230,6 +233,9 @@ func (s *Sim) Behind(attacker, target skill.EntityID) bool {
 		return false
 	}
 	t, a := &s.Actors[target], &s.Actors[attacker]
+	if t.guarded() {
+		return false // a Sentinel has no back to hit (elite.go)
+	}
 	if !t.Free && !a.Free {
 		return skill.BehindOf(t.At, skill.HexDirs[t.Facing], a.At)
 	}
@@ -274,6 +280,9 @@ func (s *Sim) Hit(caster, target skill.EntityID, dealt float32, t skill.TypeID, 
 			}
 			if dealt > 0 {
 				s.expose(target, dealt, t) // the Rogue's marks (rogue.go)
+				if !s.emitting {
+					s.feedback(target) // a Feedback foe heats you up (elite.go)
+				}
 			}
 		}
 	}
@@ -309,6 +318,9 @@ func (s *Sim) Hit(caster, target skill.EntityID, dealt float32, t skill.TypeID, 
 func (s *Sim) Statused(caster, target skill.EntityID, t skill.TypeID) {
 	if caster != target {
 		s.landForm(caster, target, 0, 0.3, t)
+	}
+	if a := &s.Actors[target]; a.U.Ward > 0 {
+		a.U.Ward = max(0, a.U.Ward-WardStrip*a.WardMax) // statuses crack a ward (elite.go)
 	}
 }
 

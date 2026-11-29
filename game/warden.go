@@ -28,7 +28,7 @@ func (s *Sim) kineticType() skill.TypeID { return SchoolType(s.Reg, SchoolWarden
 func (s *Sim) pull(id skill.EntityID) {
 	a := &s.Actors[id]
 	p := s.P()
-	if !a.U.Alive || a.extra() || a.Free || a.Kind == KindPlayer || a.Fell || s.bursting ||
+	if !a.U.Alive || a.extra() || a.Free || a.Kind == KindPlayer || a.Fell || s.bursting || a.share(Anchored) >= 1 ||
 		skill.Dist(a.At, p.At) < 2 || s.Time-a.PulledAt < PullRest {
 		return
 	}

@@ -29,7 +29,7 @@ func (s *Sim) expose(id skill.EntityID, dealt float32, t skill.TypeID) {
 	if s.cashing || a.extra() || a.Kind == KindPlayer || a.U.Team == p.U.Team {
 		return
 	}
-	if a.Exposed > 0 && a.U.Alive && (p.U.Ambush || s.Behind(s.Player, id)) {
+	if a.Exposed > 0 && a.U.Alive && (p.U.Ambush && !a.U.Watchful || s.Behind(s.Player, id)) { // a Sentinel saw you coming (elite.go)
 		bonus := dealt * ExposeBonus * float32(a.Exposed)
 		a.Exposed, a.ExposedT = 0, 0
 		if bonus <= 0 {
