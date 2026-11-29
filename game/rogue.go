@@ -2,8 +2,8 @@ package game
 
 import "hexes/skill"
 
-// The Rogue's signature: mark, then cash in. Each cloak hit you land
-// exposes the foe a stack deeper (up to ExposeMax, fading after
+// The Rogue's signature: mark, then cash in. While your hexes carry a
+// cloak, each hit you land in the open exposes the foe a stack deeper (up to ExposeMax, fading after
 // ExposeTime). Hitting an exposed foe from behind or out of stealth
 // cashes the stacks in for ExposeBonus more of that hit per stack. An
 // exposed foe dying hands you back Heat for each stack and lets your
@@ -20,8 +20,9 @@ const (
 func (s *Sim) cloakType() skill.TypeID { return SchoolType(s.Reg, SchoolRogue) }
 
 // expose is a hit of yours on foe id: it cashes the stacks in when it
-// lands from behind or out of stealth, and a cloak hit that doesn't
-// adds a stack.
+// lands from behind or out of stealth, and any other hit adds a stack
+// while you carry a cloak. (A cloak itself never hits anyone: it only
+// hides you, so the marks come from your other hexes.)
 func (s *Sim) expose(id skill.EntityID, dealt float32, t skill.TypeID) {
 	a := &s.Actors[id]
 	p := s.P()
@@ -46,7 +47,7 @@ func (s *Sim) expose(id skill.EntityID, dealt float32, t skill.TypeID) {
 		s.cashing = false
 		return
 	}
-	if t == s.cloakType() && a.U.Alive {
+	if s.rogue && a.U.Alive {
 		a.Exposed = min(ExposeMax, a.Exposed+1)
 		a.ExposedT = ExposeTime
 	}

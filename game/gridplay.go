@@ -479,13 +479,31 @@ func (s *Sim) LockerIn(hex, slot, idx int) error {
 		h.Slots[slot] = old
 		return err
 	}
-	if old.Kind == skill.SlotPart {
+	switch {
+	case s.Arena:
+		// The arena's locker never runs out: the part stays, and what it
+		// replaced goes back in unless one like it is there already.
+		if old.Kind == skill.SlotPart && !s.inLocker(old.Part) {
+			s.Locker = append(s.Locker, old.Part)
+		}
+	case old.Kind == skill.SlotPart:
 		s.Locker[idx] = old.Part
-	} else {
+	default:
 		s.Locker = append(s.Locker[:idx], s.Locker[idx+1:]...)
 	}
 	s.Dirty = true
 	return nil
+}
+
+// inLocker reports whether a part of p's kind is in the locker.
+func (s *Sim) inLocker(p skill.Part) bool {
+	k := partKey(p)
+	for _, q := range s.Locker {
+		if partKey(q) == k {
+			return true
+		}
+	}
+	return false
 }
 
 // LockerOut takes the part in a hex slot out into the locker.
@@ -507,6 +525,10 @@ func (s *Sim) LockerOut(hex, slot int) error {
 	if err := s.recompile(hex); err != nil {
 		h.Slots[slot] = old
 		return err
+	}
+	if s.Arena && s.inLocker(old.Part) {
+		s.Dirty = true
+		return nil // the arena's locker has one already
 	}
 	s.Locker = append(s.Locker, old.Part)
 	s.Dirty = true

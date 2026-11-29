@@ -82,6 +82,11 @@ func IsCheckpoint(depth int) bool { return depth%CheckpointEvery == 0 }
 // die runs once, on the frame the player's hull hits zero: work out the
 // fall, and move unsecured parts from the pack into a salvage cache.
 func (s *Sim) die() {
+	if s.Arena {
+		// A fall in the arena costs nothing: you stand up in it again.
+		s.LastDeath = Death{From: s.Depth, To: s.Depth}
+		return
+	}
 	if s.Visit > 0 {
 		// A death on a visit costs nothing and goes home.
 		s.LastDeath = Death{From: s.Depth, To: s.Visit}
@@ -125,6 +130,10 @@ func (s *Sim) die() {
 // respawn brings the player back after a death, on the depth die chose,
 // at full hull.
 func (s *Sim) respawn() {
+	if s.Arena {
+		s.enterArena()
+		return
+	}
 	s.load(s.LastDeath.To, 1)
 }
 
@@ -300,6 +309,9 @@ func setMarks(n int, idx []int) []bool {
 // Snapshot is the current progress. While dead it already counts the
 // death, so closing the game on the death screen can't dodge the fall.
 func (s *Sim) Snapshot() Save {
+	if sv, ok := s.arenaSave(); ok {
+		return sv // the arena saves as the floor you left (arena.go)
+	}
 	sv := Save{
 		Version: SaveVersion, RunSeed: s.RunSeed, Depth: s.Depth, Best: s.Best,
 		HPFrac: 1, Kills: s.Kills, Picked: s.Stash.Picked, Visits: s.Visits, Points: s.Points,

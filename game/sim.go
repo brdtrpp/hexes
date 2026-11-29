@@ -94,6 +94,13 @@ type Actor struct {
 	// (rogue.go).
 	Exposed  uint8
 	ExposedT float32
+	// Dummy is what an arena dummy does (arena.go); Post is where it
+	// stands, and a walker walks between Post and Walk, toward Walk
+	// while Leg is 0. Idle is how long it's stood off its post.
+	Dummy      DummyRole
+	Post, Walk skill.Coord
+	Leg        uint8
+	Idle       float32
 }
 
 // Arrived reports whether the actor has finished its current step.
@@ -204,6 +211,7 @@ type Sim struct {
 	furyStreak    int
 	furyAt        float64
 	berserk, mage bool
+	rogue         bool // your hexes carry a cloak: hits mark (rogue.go)
 	devStance     bool // screenshots: both stances on whatever you carry
 	cashing       bool
 	Best          int     // deepest floor ever reached
@@ -270,6 +278,19 @@ type Sim struct {
 	// tiles.go); the starter set is always known on top. LastTile is
 	// the latest, for the HUD.
 	Tiles uint32
+	// Arena is set while the player is in the arena (arena.go). ArenaPads
+	// are its pads, ArenaKit the kit loaded (-1 for your own build) and
+	// ArenaN counts kit loads and resets, so the front end can say what
+	// changed. The rest is the arena's own bookkeeping.
+	Arena      bool
+	ArenaPads  []ArenaPad
+	ArenaKit   int
+	ArenaN     int
+	arenaHome  []byte
+	arenaOwn   *MyBuild
+	arenaTest  bool
+	arenaPosts []arenaPost
+	arenaOn    int
 	// Mine is the player's own build while an example is loaded (see
 	// examples.go); Example names the example.
 	Mine     *MyBuild
@@ -388,6 +409,7 @@ func (s *Sim) NewRun(seed uint64) {
 	s.Cache, s.Deaths, s.LastDeathAt, s.LastDeath = Cache{}, 0, 0, Death{}
 	s.Army = nil
 	s.Visit = 0
+	s.dropArena()
 	s.Load = Loadout{}
 	s.CallGiven = true // the preset Arc Lance carries it; the ladder hands its own
 	s.Shapes, s.ShapeGiven, s.LastShape = nil, false, skill.Shape{}
@@ -482,9 +504,14 @@ func (s *Sim) load(depth int, hpFrac float32) {
 // hpFrac of full hull. load does the bookkeeping around it; a visit from
 // the test menu skips that (visit.go).
 func (s *Sim) enter(depth int, hpFrac float32, seed uint64) {
+	s.enterFloor(s.Gen.Generate(seed, depth), depth, hpFrac)
+}
+
+// enterFloor starts floor f at depth with the player at hpFrac of full
+// hull: the arena (arena.go) builds its own floor and comes in here too.
+func (s *Sim) enterFloor(f *dungeon.Floor, depth int, hpFrac float32) {
 	s.Depth = depth
-	s.Floor = s.Gen.Generate(seed, depth)
-	f := s.Floor
+	s.Floor = f
 	s.placeBenches()
 	n := f.W * f.H
 	s.occ = make([]skill.EntityID, n)
@@ -514,10 +541,18 @@ func (s *Sim) enter(depth int, hpFrac float32, seed uint64) {
 	}
 	s.formSquads()
 	// Room for devices without allocating mid-floor (devices.go).
-	if cap(s.Actors)-len(s.Actors) < MaxExtra {
-		grown := make([]Actor, len(s.Actors), len(s.Actors)+MaxExtra)
+	room := MaxExtra
+	if s.Arena {
+		room += ArenaRoom // dummies standing again
+	}
+	if cap(s.Actors)-len(s.Actors) < room {
+		grown := make([]Actor, len(s.Actors), len(s.Actors)+room)
 		copy(grown, s.Actors)
 		s.Actors = grown
+	}
+	if s.Arena {
+		s.Army = nil // your army waits at home
+		s.arenaSetUp()
 	}
 	s.marchIn()
 	s.Stance = 0
@@ -536,7 +571,9 @@ func (s *Sim) enter(depth int, hpFrac float32, seed uint64) {
 	s.State, s.StateT = Playing, 0
 	s.strikeCD = 0
 	s.refreshField()
-	s.placeLesson()
+	if !s.Arena {
+		s.placeLesson()
+	}
 	// The floor you died on is rolled again when you come back to it
 	// (floorSeed), so the cache can sit in rock or out of reach on the
 	// new one; move it to the nearest open floor to where you fell, so
@@ -619,6 +656,13 @@ func (s *Sim) Step(dt float32) {
 	if !p.U.Alive {
 		s.State, s.StateT = Dead, 0
 		s.die()
+		return
+	}
+	if s.Arena {
+		s.arenaTick(dt)
+		if s.Floor.At(p.At) == dungeon.Stairs {
+			s.LeaveArena() // the arena's stairs take you home
+		}
 		return
 	}
 	if p.Arrived() && s.Floor.At(p.At) == dungeon.Stairs {
@@ -858,9 +902,11 @@ func (s *Sim) died(id skill.EntityID) {
 		return
 	}
 	if id != s.Player {
-		s.Kills++
-		s.earnKill(id)
-		s.dropLoot(id)
+		if !s.Arena { // a dummy is no kill and drops nothing
+			s.Kills++
+			s.earnKill(id)
+			s.dropLoot(id)
+		}
 		s.wrecked(id)
 		s.exposedDied(a)
 		if !a.Fell && a.LastHit == s.necroType() {
